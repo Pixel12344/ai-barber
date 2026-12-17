@@ -1,0 +1,411 @@
+
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>AI Barber 5.0</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;padding:24px;background:#0b1020;color:#eef2ff;font-family:Arial,sans-serif}
+header{margin-bottom:22px}
+header p,.muted,.small{color:#9ba8c7}
+.layout{display:grid;grid-template-columns:1fr 1fr;gap:18px}
+.panel{background:#151d32;border:1px solid #293653;border-radius:18px;padding:20px;margin-bottom:18px}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:18px}
+.stat{background:#202b45;padding:15px;border-radius:14px}
+.stat strong{display:block;font-size:24px;margin-top:8px}
+input,select,textarea,button{font:inherit;border-radius:10px;padding:11px;border:1px solid #344463}
+input,select,textarea{background:#0e172b;color:white;width:100%;margin:5px 0 12px}
+textarea{min-height:80px;resize:vertical}
+button{background:#8b9cff;color:#10172b;border:0;font-weight:bold;cursor:pointer;margin:4px}
+.secondary{background:#344463;color:white}
+.danger{background:#743e50;color:white}
+.green{background:#27634e;color:white}
+.chat{height:250px;overflow:auto;background:#0e172b;padding:12px;border-radius:12px;margin-bottom:12px}
+.msg{padding:10px 12px;margin:8px 0;border-radius:12px;max-width:90%;white-space:pre-line}
+.bot{background:#253454}
+.user{background:#4758a0;margin-left:auto}
+.row{display:flex;gap:8px;align-items:center}
+.row input{flex:1}
+table{width:100%;border-collapse:collapse;font-size:13px}
+td,th{text-align:left;padding:9px;border-bottom:1px solid #34415d}
+.client-card,.reminder{background:#202b45;padding:14px;border-radius:12px;margin-top:12px}
+.history-item{padding:10px 0;border-bottom:1px solid #34415d}
+.calendar-head{display:flex;justify-content:space-between;align-items:center}
+.days{display:grid;grid-template-columns:repeat(7,1fr);gap:5px;margin-top:12px}
+.day{background:#202b45;color:white;padding:10px 2px;border-radius:8px;text-align:center;min-height:42px}
+.day.has{border:1px solid #9aa9ff}
+.day.selected{background:#6879d6}
+.reminder{border-left:3px solid #9aa9ff}
+.report-line{display:flex;justify-content:space-between;padding:9px 0;border-bottom:1px solid #34415d}
+@media(max-width:750px){.layout{grid-template-columns:1fr}.stats{grid-template-columns:1fr 1fr}body{padding:12px}.panel{padding:14px}}
+</style>
+</head>
+<body>
+
+<header>
+<h1>✂️ AI Barber 5.0</h1>
+<p>Умная панель управления барбершопом</p>
+</header>
+
+<div class="stats">
+<div class="stat">Всего записей<strong id="total">0</strong></div>
+<div class="stat">Ожидают подтверждения<strong id="pending">0</strong></div>
+<div class="stat">Сумма записей<strong id="income">0 ₽</strong></div>
+</div>
+
+<div class="layout">
+<section>
+<div class="panel">
+<h2>🤖 Чат записи</h2>
+<div class="chat" id="chat"></div>
+<div class="row">
+<input id="answer" placeholder="Напиши ответ...">
+<button onclick="sendAnswer()">Отправить</button>
+</div>
+<button class="secondary" onclick="startChat()">Новая запись</button>
+</div>
+
+<div class="panel">
+<h2>🔔 Ближайшие записи</h2>
+<div id="reminders" class="small"></div>
+</div>
+
+<div class="panel">
+<h2>📅 Календарь</h2>
+<div class="calendar-head">
+<button class="secondary" onclick="changeMonth(-1)">←</button>
+<strong id="monthLabel"></strong>
+<button class="secondary" onclick="changeMonth(1)">→</button>
+</div>
+<div class="days" id="calendar"></div>
+<div id="dayBookings" class="small" style="margin-top:12px"></div>
+</div>
+</section>
+
+<section>
+<div class="panel">
+<h2>📊 Отчёт за месяц</h2>
+<div class="report-line"><span>Месяц</span><strong id="reportMonth"></strong></div>
+<div class="report-line"><span>Всего записей</span><strong id="reportCount">0</strong></div>
+<div class="report-line"><span>Подтверждено</span><strong id="reportConfirmed">0</strong></div>
+<div class="report-line"><span>Ожидают</span><strong id="reportPending">0</strong></div>
+<div class="report-line"><span>Сумма записей</span><strong id="reportIncome">0 ₽</strong></div>
+<p class="small">Сумма рассчитывается по заявкам, а не по фактически полученным оплатам.</p>
+<button onclick="exportCSV()">📥 Скачать CSV для Excel</button>
+</div>
+
+<div class="panel">
+<h2>👥 Поиск клиентов</h2>
+<input id="searchClient" placeholder="Введи имя клиента..." oninput="searchClients()">
+<div id="clientResults" class="small">Начни вводить имя для поиска.</div>
+</div>
+
+<div class="panel">
+<h2>📋 Все записи</h2>
+<select id="filter" onchange="renderBookings()">
+<option value="all">Все записи</option>
+<option value="pending">Ожидают подтверждения</option>
+<option value="confirmed">Подтверждены</option>
+</select>
+<div style="overflow-x:auto">
+<table>
+<thead><tr><th>Клиент</th><th>Услуга</th><th>Дата</th><th>Время</th><th>Цена</th><th>Статус</th><th></th></tr></thead>
+<tbody id="bookings"></tbody>
+</table>
+</div>
+</div>
+</section>
+</div>
+
+<script>
+let bookings=JSON.parse(localStorage.getItem("barberBookings")||"[]");
+let clientMeta=JSON.parse(localStorage.getItem("barberClientMeta")||"{}");
+let step="name",draft={};
+let month=new Date().getMonth(),year=new Date().getFullYear();
+let selectedDay=null;
+
+function save(){
+ localStorage.setItem("barberBookings",JSON.stringify(bookings));
+ localStorage.setItem("barberClientMeta",JSON.stringify(clientMeta));
+ renderAll();
+}
+function clientKey(name){return String(name||"").trim().toLowerCase();}
+function getMeta(name){
+ const key=clientKey(name);
+ if(!clientMeta[key])clientMeta[key]={phone:"",notes:"",favorite:false};
+ return clientMeta[key];
+}
+function addMessage(text,type="bot"){
+ const div=document.createElement("div");
+ div.className="msg "+type;
+ div.textContent=text;
+ const chat=document.getElementById("chat");
+ chat.appendChild(div);
+ chat.scrollTop=chat.scrollHeight;
+}
+function startChat(){
+ step="name";draft={};
+ document.getElementById("chat").innerHTML="";
+ addMessage("Привет! Оформим запись. Как зовут клиента?");
+}
+function sendAnswer(){
+ const input=document.getElementById("answer");
+ const value=input.value.trim();
+ if(!value)return;
+ input.value="";
+ addMessage(value,"user");
+
+ if(step==="name"){
+  draft.name=value;
+  step="service";
+  addMessage("Какая услуга? Стрижка — 800 ₽, стрижка + борода — 1000 ₽.");
+ }else if(step==="service"){
+  const s=value.toLowerCase();
+  if(s.includes("бород")){draft.service="Стрижка + борода";draft.price=1000;}
+  else if(s.includes("стриж")){draft.service="Стрижка";draft.price=800;}
+  else{addMessage("Напиши «стрижка» или «стрижка + борода».");return;}
+  step="date";
+  addMessage("На какую дату? Формат: ДД.ММ.ГГГГ");
+ }else if(step==="date"){
+  if(!/^\d{2}\.\d{2}\.\d{4}$/.test(value)){addMessage("Формат: ДД.ММ.ГГГГ");return;}
+  const [d,m,y]=value.split(".").map(Number);
+  const date=new Date(y,m-1,d);
+  if(date.getFullYear()!==y||date.getMonth()!==m-1||date.getDate()!==d||date<new Date(new Date().setHours(0,0,0,0))){
+   addMessage("Проверь дату. Она должна быть корректной и не в прошлом.");return;
+  }
+  draft.date=value;
+  step="time";
+  addMessage("На какое время? Формат: ЧЧ:ММ");
+ }else if(step==="time"){
+  if(!/^([01]\d|2[0-3]):[0-5]\d$/.test(value)){addMessage("Формат времени: ЧЧ:ММ");return;}
+  draft.time=value;
+  if(bookings.some(b=>b.date===draft.date&&b.time===draft.time)){
+   addMessage("Это время уже есть в списке записей. Выбери другое.");return;
+  }
+  step="confirm";
+  addMessage(`Проверь запись:
+Клиент: ${draft.name}
+Услуга: ${draft.service}
+Дата: ${draft.date}
+Время: ${draft.time}
+Цена: ${draft.price} ₽
+
+Напиши Да или Нет.`);
+ }else if(step==="confirm"){
+  if(value.toLowerCase()==="да"){
+   if(bookings.some(b=>b.date===draft.date&&b.time===draft.time)){
+    addMessage("Это время уже заняли. Начни новую запись.");
+    step="done";return;
+   }
+   bookings.push({...draft,status:"pending",id:Date.now()});
+   save();
+   addMessage("Заявка сохранена! Ожидает подтверждения администратора.");
+   step="done";
+  }else if(value.toLowerCase()==="нет"){
+   addMessage("Запись отменена. Нажми «Новая запись», чтобы начать заново.");
+   step="done";
+  }else addMessage("Ответь Да или Нет.");
+ }else addMessage("Нажми «Новая запись», чтобы оформить запись.");
+}
+document.getElementById("answer").addEventListener("keydown",e=>{
+ if(e.key==="Enter")sendAnswer();
+});
+
+function renderStats(){
+ document.getElementById("total").textContent=bookings.length;
+ document.getElementById("pending").textContent=bookings.filter(b=>b.status==="pending").length;
+ document.getElementById("income").textContent=bookings.reduce((s,b)=>s+Number(b.price||0),0)+" ₽";
+}
+function renderBookings(){
+ const body=document.getElementById("bookings");
+ body.innerHTML="";
+ const filter=document.getElementById("filter").value;
+ bookings.filter(b=>filter==="all"||b.status===filter).forEach(b=>{
+  const tr=document.createElement("tr");
+  [b.name,b.service,b.date,b.time,(b.price||0)+" ₽",b.status==="confirmed"?"Подтверждена":"Ожидает"].forEach(v=>{
+   const td=document.createElement("td");td.textContent=v||"—";tr.appendChild(td);
+  });
+  const actions=document.createElement("td");
+  if(b.status!=="confirmed"){
+   const confirmBtn=document.createElement("button");
+   confirmBtn.textContent="✓";
+   confirmBtn.title="Подтвердить";
+   confirmBtn.onclick=()=>{b.status="confirmed";save();};
+   actions.appendChild(confirmBtn);
+  }
+  const del=document.createElement("button");
+  del.textContent="×";del.className="danger";
+  del.onclick=()=>{if(confirm("Удалить запись?")){bookings=bookings.filter(x=>x.id!==b.id);save();}};
+  actions.appendChild(del);
+  tr.appendChild(actions);
+  body.appendChild(tr);
+ });
+}
+
+function searchClients(){
+ const q=document.getElementById("searchClient").value.trim().toLowerCase();
+ const results=document.getElementById("clientResults");
+ results.innerHTML="";
+ if(!q){results.textContent="Начни вводить имя для поиска.";return;}
+ const names=[...new Set(bookings.map(b=>b.name).filter(Boolean))];
+ const matches=names.filter(n=>n.toLowerCase().includes(q));
+ if(!matches.length){results.textContent="Клиенты не найдены.";return;}
+ matches.forEach(name=>{
+  const btn=document.createElement("button");
+  btn.className="secondary";
+  btn.textContent=(getMeta(name).favorite?"⭐ ":"")+name;
+  btn.onclick=()=>showClient(name);
+  results.appendChild(btn);
+ });
+}
+function showClient(name){
+ const history=bookings.filter(b=>b.name===name);
+ const meta=getMeta(name);
+ const total=history.reduce((s,b)=>s+Number(b.price||0),0);
+ const card=document.createElement("div");
+ card.className="client-card";
+ const title=document.createElement("h3");
+ title.textContent=(meta.favorite?"⭐ ":"👤 ")+name;
+ card.appendChild(title);
+
+ const info=document.createElement("p");
+ info.textContent=`Записей: ${history.length} · Сумма заявок: ${total} ₽`;
+ card.appendChild(info);
+
+ const fav=document.createElement("button");
+ fav.className="secondary";
+ fav.textContent=meta.favorite?"Убрать из постоянных":"⭐ Постоянный клиент";
+ fav.onclick=()=>{
+  meta.favorite=!meta.favorite;save();showClient(name);
+ };
+ card.appendChild(fav);
+
+ const phoneLabel=document.createElement("label");
+ phoneLabel.textContent="Телефон клиента";
+ card.appendChild(phoneLabel);
+ const phone=document.createElement("input");
+ phone.placeholder="Например: 79991234567";
+ phone.value=meta.phone||"";
+ card.appendChild(phone);
+
+ const notesLabel=document.createElement("label");
+ notesLabel.textContent="Заметки о клиенте";
+ card.appendChild(notesLabel);
+ const notes=document.createElement("textarea");
+ notes.placeholder="Например: предпочитает короткую стрижку";
+ notes.value=meta.notes||"";
+ card.appendChild(notes);
+
+ const saveBtn=document.createElement("button");
+ saveBtn.textContent="Сохранить данные";
+ saveBtn.onclick=()=>{
+  meta.phone=phone.value.trim();
+  meta.notes=notes.value.trim();
+  save();showClient(name);
+ };
+ card.appendChild(saveBtn);
+
+ const wa=document.createElement("button");
+ wa.className="green";
+ wa.textContent="💬 Открыть WhatsApp";
+ wa.onclick=()=>{
+  const number=phone.value.replace(/\D/g,"");
+  if(!number){alert("Сначала укажи номер телефона.");return;}
+  window.open("https://wa.me/"+number,"_blank");
+ };
+ card.appendChild(wa);
+
+ const heading=document.createElement("h3");
+ heading.textContent="История записей";
+ card.appendChild(heading);
+ history.slice().reverse().forEach(b=>{
+  const item=document.createElement("div");
+  item.className="history-item";
+  item.textContent=`${b.date} в ${b.time} — ${b.service} — ${b.price||0} ₽ — ${b.status==="confirmed"?"Подтверждена":"Ожидает"}`;
+  card.appendChild(item);
+ });
+ const results=document.getElementById("clientResults");
+ results.innerHTML="";
+ results.appendChild(card);
+}
+
+function renderReport(){
+ const prefix=String(month+1).padStart(2,"0")+"."+year;
+ const list=bookings.filter(b=>b.date&&b.date.endsWith(prefix));
+ document.getElementById("reportMonth").textContent=new Date(year,month).toLocaleDateString("ru-RU",{month:"long",year:"numeric"});
+ document.getElementById("reportCount").textContent=list.length;
+ document.getElementById("reportConfirmed").textContent=list.filter(b=>b.status==="confirmed").length;
+ document.getElementById("reportPending").textContent=list.filter(b=>b.status==="pending").length;
+ document.getElementById("reportIncome").textContent=list.reduce((s,b)=>s+Number(b.price||0),0)+" ₽";
+}
+function exportCSV(){
+ const rows=[["Клиент","Услуга","Дата","Время","Цена","Статус"]];
+ bookings.forEach(b=>rows.push([b.name,b.service,b.date,b.time,b.price||0,b.status==="confirmed"?"Подтверждена":"Ожидает"]));
+ const csv="\uFEFF"+rows.map(row=>row.map(v=>'"'+String(v??"").replace(/"/g,'""')+'"').join(";")).join("\r\n");
+ const blob=new Blob([csv],{type:"text/csv;charset=utf-8;"});
+ const url=URL.createObjectURL(blob);
+ const a=document.createElement("a");
+ a.href=url;a.download="barber-bookings.csv";a.click();
+ URL.revokeObjectURL(url);
+}
+function renderReminders(){
+ const box=document.getElementById("reminders");
+ box.innerHTML="";
+ const now=new Date();
+ const upcoming=bookings.map(b=>{
+  const [d,m,y]=String(b.date||"").split(".").map(Number);
+  const [h,min]=String(b.time||"00:00").split(":").map(Number);
+  return {...b,when:new Date(y,m-1,d,h,min)};
+ }).filter(b=>b.when>=now&&!isNaN(b.when)).sort((a,b)=>a.when-b.when).slice(0,8);
+ if(!upcoming.length){box.textContent="Ближайших записей пока нет.";return;}
+ upcoming.forEach(b=>{
+  const el=document.createElement("div");
+  el.className="reminder";
+  el.textContent=`${b.date} · ${b.time} — ${b.name} · ${b.service} · ${b.status==="confirmed"?"Подтверждена":"Ожидает подтверждения"}`;
+  box.appendChild(el);
+ });
+}
+function renderCalendar(){
+ const label=document.getElementById("monthLabel");
+ const calendar=document.getElementById("calendar");
+ calendar.innerHTML="";
+ label.textContent=new Date(year,month).toLocaleDateString("ru-RU",{month:"long",year:"numeric"});
+ ["Пн","Вт","Ср","Чт","Пт","Сб","Вс"].forEach(x=>{
+  const el=document.createElement("div");el.className="small";el.textContent=x;calendar.appendChild(el);
+ });
+ const first=(new Date(year,month,1).getDay()+6)%7;
+ const count=new Date(year,month+1,0).getDate();
+ for(let i=0;i<first;i++)calendar.appendChild(document.createElement("div"));
+ for(let d=1;d<=count;d++){
+  const el=document.createElement("button");
+  const date=String(d).padStart(2,"0")+"."+String(month+1).padStart(2,"0")+"."+year;
+  const has=bookings.some(b=>b.date===date);
+  el.className="day"+(has?" has":"")+(selectedDay===date?" selected":"");
+  el.textContent=d+(has?" •":"");
+  el.onclick=()=>{selectedDay=date;renderCalendar();showDay(date);};
+  calendar.appendChild(el);
+ }
+}
+function showDay(date){
+ const list=bookings.filter(b=>b.date===date);
+ document.getElementById("dayBookings").textContent=list.length?
+ list.map(b=>`${b.time} — ${b.name} (${b.service})`).join(" | "):
+ "На эту дату записей нет.";
+}
+function changeMonth(n){
+ month+=n;
+ if(month<0){month=11;year--;}
+ if(month>11){month=0;year++;}
+ renderCalendar();renderReport();
+}
+function renderAll(){
+ renderStats();renderBookings();renderCalendar();renderReport();renderReminders();
+ if(selectedDay)showDay(selectedDay);
+}
+startChat();
+renderAll();
+</script>
+</body>
+</html>
